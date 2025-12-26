@@ -1,0 +1,229 @@
+local Fluent = loadstring(game:HttpGet("https://github.com/dawid-scripts/Fluent/releases/latest/download/main.lua"))()
+
+local Window = Fluent:CreateWindow({
+    Title = "THE FORGE",
+    SubTitle = "Made By Thanet",
+    TabWidth = 150,
+    Size = UDim2.fromOffset(580, 460),
+    Acrylic = true,
+    Theme = "Dark",
+    MinimizeKey = Enum.KeyCode.LeftControl
+})
+
+local Tabs = {
+    Main = Window:AddTab({ Title = "หน้าหลัก", Icon = "home" }),
+    Settings = Window:AddTab({ Title = "ตั้งค่า", Icon = "settings" })
+}
+
+local plr = game:GetService("Players").LocalPlayer
+local rs = game:GetService("ReplicatedStorage")
+local pg = plr:WaitForChild("PlayerGui")
+
+local rerolling = false
+local selectedRaces = {}
+local currentRace = "ไม่ทราบ"
+local spins = 0
+local rollCount = 0
+
+local codes = {"XMAS!", "SORRYFORDELAY"}
+local races = {"Angel", "Archangel", "Demon", "Dragonborn", "Dwarf", "Elf", "Felynx", "Goblin", "Golem", "Human", "Minotaur", "Orc", "Shadow", "Undead", "Vampire", "Zombie"}
+
+local function getRaceUI()
+    return pg:FindFirstChild("Sell") and pg.Sell:FindFirstChild("RaceUI")
+end
+
+local function getCurrentRace()
+    local ui = getRaceUI()
+    if ui and ui:FindFirstChild("CurrentRace") then
+        local txt = ui.CurrentRace.Text or "ไม่ทราบ"
+        return txt:gsub("<[^>]+>", "")
+    end
+    return "ไม่ทราบ"
+end
+
+local function getSpins()
+    local ui = getRaceUI()
+    if ui and ui:FindFirstChild("Reroll") then
+        local sp = ui.Reroll:FindFirstChild("Spins")
+        if sp then
+            local txt = sp.Text or "0"
+            txt = txt:gsub("<[^>]+>", "")
+            txt = txt:match("%d+") or "0"
+            return tonumber(txt) or 0
+        end
+    end
+    return 0
+end
+
+local function redeemCode(code)
+    pcall(function()
+        rs.Shared.Packages.Knit.Services.CodeService.RF.RedeemCode:InvokeServer(code)
+    end)
+end
+
+local function doReroll()
+    return pcall(function()
+        rs.Shared.Packages.Knit.Services.RaceService.RF.Reroll:InvokeServer()
+    end)
+end
+
+local statusLabel = Tabs.Main:AddParagraph({
+    Title = "สถานะปัจจุบัน",
+    Content = "เผ่าปัจจุบัน: กำลังตรวจสอบ...\nSpins คงเหลือ: 0\nจำนวนครั้งที่สุ่ม: 0"
+})
+
+local function updateStatus()
+    currentRace = getCurrentRace()
+    spins = getSpins()
+    statusLabel:SetDesc(string.format("เผ่าปัจจุบัน: %s\nSpins คงเหลือ: %d\nจำนวนครั้งที่สุ่ม: %d", currentRace, spins, rollCount))
+end
+
+Tabs.Main:AddSection("Auto Redeem Code")
+
+Tabs.Main:AddButton({
+    Title = "🎁 Redeem ทุกโค้ด",
+    Description = "กดปุ่มเดียวเพื่อ Redeem โค้ดทั้งหมด",
+    Callback = function()
+        Fluent:Notify({
+            Title = "กำลัง Redeem",
+            Content = "กำลังใส่โค้ดทั้งหมด...",
+            Duration = 3
+        })
+        
+        local ok = 0
+        for _, c in ipairs(codes) do
+            redeemCode(c)
+            ok = ok + 1
+            task.wait(0.5)
+        end
+        
+        Fluent:Notify({
+            Title = "เสร็จสิ้น",
+            Content = string.format("Redeem สำเร็จ %d/%d โค้ด", ok, #codes),
+            Duration = 5
+        })
+    end
+})
+
+Tabs.Main:AddSection("Auto Reroll Race")
+
+local raceDropdown = Tabs.Main:AddDropdown("RaceMultiSelect", {
+    Title = "เลือกเผ่าที่ต้องการ (เลือกได้หลายเผ่า)",
+    Values = races,
+    Multi = true,
+    Default = {},
+    Callback = function(val)
+        selectedRaces = val
+        local list = ""
+        local cnt = 0
+        for r, _ in pairs(val) do
+            cnt = cnt + 1
+            list = list .. r .. ", "
+        end
+        if cnt > 0 then
+            list = list:sub(1, -3)
+            Fluent:Notify({
+                Title = "เลือกเผ่า",
+                Content = string.format("เลือก %d เผ่า: %s", cnt, list),
+                Duration = 3
+            })
+        end
+    end
+})
+
+local rerollToggle = Tabs.Main:AddToggle("AutoReroll", {
+    Title = "เปิดใช้ Auto Reroll",
+    Default = false,
+    Callback = function(val)
+        rerolling = val
+        if not val then
+            rollCount = 0
+            updateStatus()
+        end
+    end
+})
+
+Tabs.Main:AddParagraph({
+    Title = "📌 วิธีใช้งาน",
+    Content = "1. เลือกเผ่าที่ต้องการจาก Dropdown (เลือกได้หลายเผ่า)\n2. เปิด Toggle Auto Reroll\n3. สคริปต์จะสุ่มอัตโนมัติจนกว่าจะได้เผ่าที่เลือกใดเผ่าหนึ่ง\n4. Toggle จะปิดอัตโนมัติเมื่อได้เผ่าที่ต้องการ"
+})
+
+task.spawn(function()
+    while task.wait(0.1) do
+        if rerolling then
+            updateStatus()
+            
+            local s = getSpins()
+            if s <= 0 then
+                rerolling = false
+                rerollToggle:SetValue(false)
+                
+                Fluent:Notify({
+                    Title = "⚠️ Spins หมด!",
+                    Content = "Spins หมดแล้ว ไม่สามารถสุ่มต่อได้",
+                    Duration = 8
+                })
+                
+                rollCount = 0
+                updateStatus()
+                
+                task.wait(2)
+                plr:Kick("⚠️ Spins หมดแล้ว ยังไม่ได้เผ่าที่ต้องการ\nโอกาสหน้าเชิญใหม่!")
+                continue
+            end
+            
+            local cr = getCurrentRace()
+            local found = false
+            local foundName = ""
+            
+            for rName, _ in pairs(selectedRaces) do
+                if string.find(string.lower(cr), string.lower(rName)) then
+                    found = true
+                    foundName = rName
+                    break
+                end
+            end
+            
+            if found then
+                rerolling = false
+                rerollToggle:SetValue(false)
+                
+                selectedRaces[foundName] = nil
+                raceDropdown:SetValue(selectedRaces)
+                
+                Fluent:Notify({
+                    Title = "🎉 สำเร็จ!",
+                    Content = string.format("ได้เผ่า %s แล้ว!\nใช้เวลาสุ่ม %d ครั้ง\nSpins คงเหลือ: %d", cr, rollCount, s),
+                    Duration = 10
+                })
+                
+                rollCount = 0
+                updateStatus()
+                
+                task.wait(2)
+                plr:Kick("✅ ได้เผ่าที่ต้องการแล้ว: " .. cr)
+            else
+                if doReroll() then
+                    rollCount = rollCount + 1
+                    task.wait(0.1)
+                    updateStatus()
+                end
+            end
+        end
+    end
+end)
+
+task.spawn(function()
+    task.wait(1)
+    while task.wait(0.1) do
+        if not rerolling then
+            updateStatus()
+        end
+    end
+end)
+
+Fluent:Notify({
+    Title = "โหลด Ui สำเร็จพร้อมใช้งานละคนอีสาน",
+    Content = "Auto Code & Race Reroll!!",
+    Duration = 5
+})
